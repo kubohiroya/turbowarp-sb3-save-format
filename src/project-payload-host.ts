@@ -59,6 +59,7 @@ export function createProjectPayloadService(codec: ReturnType<typeof createProje
         let origins = new Map<string, PayloadOrigin>();
         let revision = 0;
         let expanded = 0;
+        let disposed = false;
         /** What the last written archive persisted: embedded digests no remote reference still used. */
         let lastWritten: {revision: number; digests: Set<string>} | undefined;
         const embeddedDigests = () => {
@@ -74,7 +75,7 @@ export function createProjectPayloadService(codec: ReturnType<typeof createProje
             first.every((byte, index) => byte === second[index]);
         const currentItems = () => inventory(JSON.parse(vm.toJSON()), projectFiles(vm));
         const ensureCurrent = (expected: any) => {
-            if (expected !== revision) throw new Error('The project changed. Reopen its payload settings.');
+            if (disposed || expected !== revision) throw new Error('The project changed. Reopen its payload settings.');
         };
         const host = {
             canEdit,
@@ -86,7 +87,7 @@ export function createProjectPayloadService(codec: ReturnType<typeof createProje
             get active() { return !expanded && selection.size > 0; },
             loadStarted() { revision++; lastWritten = undefined; },
             clear() { selection = new Map(); origins = new Map(); lastWritten = undefined; },
-            dispose() { installed.delete(vm); },
+            dispose() { disposed = true; lastWritten = undefined; installed.delete(vm); },
             read(input: any, signal: any, archive?: ProjectArchive) {
                 return decodePayloads(input, {fetch, cache, approve, validate, signal, archive});
             },
@@ -170,6 +171,7 @@ export function createProjectPayloadService(codec: ReturnType<typeof createProje
                         const skipped: {sha256: string; reason: CacheEmbeddingSkip}[] = [];
                         const embedded: {id: string; sha256: string; source: 'cache' | 'project'}[] = [];
                         const live = currentItems();
+                        const verified = new Map<string, Uint8Array>();
                         for (const sha256 of new Set(digests)) {
                             const matches = candidates.filter(item => item.sha256 === sha256);
                             if (!matches.length) { skipped.push({sha256, reason: 'not-in-project'}); continue; }
@@ -180,16 +182,26 @@ export function createProjectPayloadService(codec: ReturnType<typeof createProje
                             } catch {}
                             signal?.throwIfAborted();
                             for (const item of matches) {
-                                const bytes = live.get(item.id)?.bytes;
+                                const bytes = live.get(item.id)?.bytes.slice();
                                 if (!bytes || await digest(bytes) !== sha256 || (cached && !sameBytes(cached, bytes))) {
                                     skipped.push({sha256, reason: 'changed'});
                                     continue;
                                 }
+                                verified.set(item.id, bytes);
                                 embedded.push({id: item.id, sha256, source: cached ? 'cache' : 'project'});
                             }
                         }
                         signal?.throwIfAborted();
                         ensureCurrent(expected);
+                        // Reading and hashing yield to edits. Recheck synchronously before changing
+                        // any selection, including edits that do not change the payload revision.
+                        const latest = currentItems();
+                        for (const [id, bytes] of verified) {
+                            const current = latest.get(id)?.bytes;
+                            if (!current || !sameBytes(current, bytes)) {
+                                throw new Error('A selected payload changed. Reopen its payload settings.');
+                            }
+                        }
                         const next = new Map(selection);
                         const kept = new Map(origins);
                         for (const {id} of embedded) {

@@ -66,7 +66,7 @@ async function openProject(options: {bucket?: string; files?: Record<string, Uin
     host.loadStarted();
     const result = await host.read(await remoteProject(), undefined);
     await host.loaded(result, undefined);
-    return {host, vm, calls, store};
+    return {host, vm, calls, store, cache};
 }
 
 describe('naming cached project data', () => {
@@ -105,6 +105,56 @@ describe('embedding cached data into the open project', () => {
         const result = await embedding.apply([sha256], {format: 'embedded-data'});
         expect(result.embedded).toEqual([]);
         expect(result.skipped).toEqual([{sha256, reason: 'changed'}]);
+    });
+
+    it('does not apply a cache result after an asset was edited during the read', async () => {
+        const {host, vm, cache, store} = await openProject();
+        let finishRead!: () => void;
+        let started!: () => void;
+        const reading = new Promise<void>(resolve => { started = resolve; });
+        const pending = new Promise<void>(resolve => { finishRead = resolve; });
+        cache.get = async key => {
+            started();
+            await pending;
+            return store.get(key);
+        };
+        const embedding = host.cacheEmbedding().apply([sha256], {format: 'embedded-data'});
+        await reading;
+        vm.serializeAssets = () => [{fileName: filename, fileContent: new TextEncoder().encode('edited during read')}];
+        finishRead();
+        await expect(embedding).rejects.toThrow(/changed/i);
+        expect(vm.changed).toBe(0);
+        expect(host.edit().items[0].format).toBe('remote-cacheable');
+    });
+
+    it('invalidates pending embedding when the payload host is disposed', async () => {
+        const {host, vm, cache, store} = await openProject();
+        let finishRead!: () => void;
+        cache.get = async key => {
+            await new Promise<void>(resolve => { finishRead = resolve; });
+            return store.get(key);
+        };
+        const embedding = host.cacheEmbedding().apply([sha256], {format: 'embedded-file'});
+        host.dispose();
+        finishRead();
+        await expect(embedding).rejects.toThrow(/changed/i);
+        expect(vm.changed).toBe(0);
+    });
+
+    it('leaves the project untouched when embedding is cancelled during a cache read', async () => {
+        const {host, vm, cache, store} = await openProject();
+        let finishRead!: () => void;
+        cache.get = async key => {
+            await new Promise<void>(resolve => { finishRead = resolve; });
+            return store.get(key);
+        };
+        const controller = new AbortController();
+        const embedding = host.cacheEmbedding().apply([sha256], {format: 'embedded-data', signal: controller.signal});
+        controller.abort();
+        finishRead();
+        await expect(embedding).rejects.toThrow(/abort/i);
+        expect(vm.changed).toBe(0);
+        expect(host.edit().items[0].format).toBe('remote-cacheable');
     });
 
     it('keeps the source URL beside the manifest so a save and reopen can reference it again', async () => {
