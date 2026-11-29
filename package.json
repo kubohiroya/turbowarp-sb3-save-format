@@ -1,6 +1,6 @@
 {
   "name": "@kubohiroya/turbowarp-sb3-save-format",
-  "version": "0.7.3",
+  "version": "0.8.0",
   "description": "The vocabulary for saving an SB3 in a chosen format: which form the extensions, the source data and the assets of one project are stored in.",
   "author": {
     "name": "Hiroya Kubo",
@@ -58,6 +58,11 @@
       "types": "./dist/project-payload-host.d.ts",
       "import": "./dist/project-payload-host.js",
       "default": "./dist/project-payload-host.js"
+    },
+    "./payload-publication": {
+      "types": "./dist/payload-publication.d.ts",
+      "import": "./dist/payload-publication.js",
+      "default": "./dist/payload-publication.js"
     }
   },
   "files": [
