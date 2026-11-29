@@ -501,7 +501,7 @@ export async function convertSb3ExtensionFormats(
 
   const original = isRecord(project.turboWarpPlus) ? project.turboWarpPlus : {};
   const manifest = specs.length
-    ? validateManifest({...original, schemaVersion: 1, extensions: specs})
+    ? validateManifest({schemaVersion: 1, ...original, extensions: specs})
     : undefined;
   const nextArchive: Record<string, Uint8Array> = {...archive};
   for (const path of releasedPaths) delete nextArchive[path];

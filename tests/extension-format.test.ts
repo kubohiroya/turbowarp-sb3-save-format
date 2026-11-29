@@ -127,6 +127,62 @@ describe('convertSb3ExtensionFormats', () => {
     expect({archive, project}).toEqual(before);
   });
 
+  it('keeps the schema version and unchanged source build when converting another extension', async () => {
+    const {archive, project} = await plusProject();
+    const files = {
+      'beta.js': archive['extensions/beta.js']!,
+      'beta.js.map': encode('{}'),
+      'extension-manifest.json': encode('{"id":"beta"}'),
+      'extension-development.json': encode('{"id":"beta"}'),
+    };
+    const artifacts = await Promise.all(
+      Object.entries(files).map(async ([file, bytes]) => {
+        const path = file === 'beta.js' ? 'extensions/beta.js' : `extensions/beta.build/${file}`;
+        archive[path] = bytes;
+        return {file, path, sha256: await sha256Hex(bytes)};
+      }),
+    );
+    const [remoteSpec, embeddedSpec] = project.turboWarpPlus.extensions;
+    const build = {
+      formatVersion: 1,
+      artifacts,
+      receipt: {
+        formatVersion: 1,
+        profile: 'turbowarp-typescript-v1',
+        execution: 'sandboxed',
+        compiler: {name: 'rolldown', version: '1.3.4', integrity: `sha512-${'A'.repeat(86)}==`},
+        snapshotSHA256: 'a'.repeat(64),
+        lockfileSHA256: 'b'.repeat(64),
+        outputs: Object.fromEntries(artifacts.map(({file, sha256}) => [file, sha256])),
+        source: {kind: 'local-snapshot'},
+      },
+    };
+    const v2Project = {
+      ...project,
+      turboWarpPlus: {
+        ...project.turboWarpPlus,
+        schemaVersion: 2,
+        extensions: [
+          remoteSpec!,
+          {...embeddedSpec!, source: {type: 'embedded-file', path: 'extensions/beta.js'}, build},
+        ],
+      },
+    };
+    const before = structuredClone({archive, project: v2Project});
+    const result = await convert(
+      archive,
+      v2Project,
+      {alpha: {format: 'embedded-data'}},
+      serving({[alphaURL]: alpha}),
+    );
+
+    expect(discoverManifest(result.project)?.schemaVersion).toBe(2);
+    expect(specOf(result.project, 'beta')).toEqual(specOf(v2Project, 'beta'));
+    expect(result.project.extensionURLs).toEqual({alpha: dataUrl(alpha)});
+    for (const {path} of artifacts) expect(result.archive[path]).toBe(archive[path]);
+    expect({archive, project: v2Project}).toEqual(before);
+  });
+
   it('goes back to the same reference without fetching, keeping the digest', async () => {
     const {archive, project} = await plusProject();
     const server = serving({[alphaURL]: alpha});
