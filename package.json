@@ -58,6 +58,11 @@
       "types": "./dist/project-payload-host.d.ts",
       "import": "./dist/project-payload-host.js",
       "default": "./dist/project-payload-host.js"
+    },
+    "./payload-publication": {
+      "types": "./dist/payload-publication.d.ts",
+      "import": "./dist/payload-publication.js",
+      "default": "./dist/payload-publication.js"
     }
   },
   "files": [

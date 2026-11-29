@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import {createNativeAssetConversion} from './native-assets.js';
+import {preparePayloadPublication, type PublishedPayloadFormat} from './payload-publication.js';
 import type {createProjectPayloadCodec, PayloadCacheClaim, PayloadEntry, PayloadOrigin,
     PayloadProjectArchive as ProjectArchive} from './project-payloads.js';
 import {withProjectSerialization} from '@kubohiroya/turbowarp-extension-loader/scratch-vm/runtime';
@@ -116,6 +117,67 @@ export function createProjectPayloadService(codec: ReturnType<typeof createProje
                         } catch {}
                     }));
                 }
+            },
+            publication() {
+                const expected = revision;
+                const items = new Map([...currentItems()].map(([id, item]) => [id, {...item, bytes: item.bytes.slice()}]));
+                const check = (ids: readonly string[]) => {
+                    ensureCurrent(expected);
+                    if (!canEdit || expanded) throw new Error('Project data publication is unavailable.');
+                    const live = currentItems();
+                    for (const id of ids) {
+                        const current = live.get(id)?.bytes;
+                        if (!items.has(id) || !current || !sameBytes(items.get(id)!.bytes, current)) {
+                            throw new Error('A selected payload changed. Reopen its payload settings.');
+                        }
+                    }
+                };
+                return {
+                    items: [...items].map(([id, item]) => ({id, kind: item.kind, label: item.label, size: item.bytes.length})),
+                    async prepare(ids: readonly string[], signal?: AbortSignal) {
+                        const selected = [...ids];
+                        check(selected);
+                        const plan = await preparePayloadPublication(codec, items, selected, signal);
+                        let cancelled = false;
+                        let verificationSignal: AbortSignal | undefined;
+                        let verification = 0;
+                        const assertCurrent = () => {
+                            if (cancelled) throw new Error('The publication was cancelled.');
+                            signal?.throwIfAborted();
+                            verificationSignal?.throwIfAborted();
+                            check(selected);
+                        };
+                        assertCurrent();
+                        return {
+                            items: plan.items,
+                            get files() { return plan.files; },
+                            assertCurrent,
+                            async verify(baseURL: string, format: PublishedPayloadFormat, verifySignal?: AbortSignal) {
+                                assertCurrent();
+                                const attempt = ++verification;
+                                verificationSignal = verifySignal ?? signal;
+                                try {
+                                    await plan.verify(baseURL, format, {fetch, signal: verificationSignal});
+                                    assertCurrent();
+                                } catch (error) { if (attempt === verification) plan.invalidateVerification(); throw error; }
+                            },
+                            apply() {
+                                assertCurrent();
+                                const entries = plan.verifiedEntries();
+                                const next = new Map(selection);
+                                const kept = new Map(origins);
+                                for (const [id, entry] of entries) { next.set(id, entry); kept.delete(id); }
+                                selection = next;
+                                origins = kept;
+                                lastWritten = undefined;
+                                revision++;
+                                vm.runtime.emitProjectChanged();
+                                return entries.size;
+                            },
+                            dispose() { cancelled = true; plan.invalidateVerification(); }
+                        };
+                    }
+                };
             },
             edit() {
                 const expected = revision;
