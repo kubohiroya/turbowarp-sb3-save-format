@@ -86,6 +86,43 @@ describe('naming cached project data', () => {
 });
 
 describe('embedding cached data into the open project', () => {
+    it.each(['missing', 'corrupt', 'unavailable'] as const)('reports a %s cache and embeds only the verified project copy', async reason => {
+        const {host, cache, store, calls} = await openProject();
+        if (reason === 'missing') store.delete(sha256);
+        if (reason === 'corrupt') store.set(sha256, new TextEncoder().encode('corrupt cache'));
+        if (reason === 'unavailable') cache.get = async () => { throw new Error('Storage denied at https://private.test/?token=secret'); };
+        const result = await host.cacheEmbedding().apply([sha256], {format: 'embedded-file'});
+        expect(result.embedded).toEqual([{id, sha256, source: 'project'}]);
+        expect(result.diagnostics).toEqual([{sha256, reason, source: 'project'}]);
+        expect(JSON.stringify(result)).not.toContain('secret');
+        expect(calls.release).toEqual([]);
+        expect((await host.releaseAfterSave([sha256])).kept).toEqual([{sha256, reason: 'not-saved'}]);
+    });
+
+    it('uses the public cache read status to distinguish compressed corruption from storage failure', async () => {
+        const {host, cache} = await openProject();
+        const diagnosed = {...cache, readWithStatus: async () => ({status: 'corrupt' as const})};
+        const vm = fakeVM(project(), {[filename]: bytes});
+        const otherHost = createProjectPayloadHost(vm, {cache: diagnosed, fetch: fetchBytes, approve: async () => true,
+            canEdit: true, bucket: () => 'https://example.test/projects/a'});
+        otherHost.loadStarted();
+        await otherHost.loaded(await host.read(await remoteProject(), undefined), undefined);
+        expect((await otherHost.cacheEmbedding().apply([sha256], {format: 'embedded-data'})).diagnostics)
+            .toEqual([{sha256, reason: 'corrupt', source: 'project'}]);
+    });
+
+    it('does not embed or release a missing cache when the project copy also changed', async () => {
+        const {host, vm, store, calls} = await openProject();
+        store.delete(sha256);
+        vm.serializeAssets = () => [{fileName: filename, fileContent: new TextEncoder().encode('edited')}];
+        const result = await host.cacheEmbedding().apply([sha256], {format: 'embedded-data'});
+        expect(result.embedded).toEqual([]);
+        expect(result.skipped).toEqual([{sha256, reason: 'changed'}]);
+        expect(result.diagnostics).toEqual([{sha256, reason: 'missing', source: 'none'}]);
+        expect(vm.changed).toBe(0);
+        expect(calls.release).toEqual([]);
+    });
+
     it('lists only remote-cacheable items of this project and skips digests it does not pin', async () => {
         const {host, vm} = await openProject();
         const embedding = host.cacheEmbedding();

@@ -197,3 +197,5 @@ pnpm run check   # typecheck, tests, build, pack --dry-run
 [MPL-2.0](LICENSE). The vocabulary was extracted from `src/builder/sb3-save-format.ts` of
 [turbowarp-kamishibai-app](https://github.com/kubohiroya/turbowarp-kamishibai-app), which is under
 the same license and by the same author.
+
+The project payload host returns optional `diagnostics` from `cacheEmbedding().apply()`: each records `sha256`, `reason` (`missing`, `corrupt`, `unavailable`) and `source` (`project`, `none`). A project fallback is used only after SHA-256 verification; storage error details are not exposed. `readWithStatus` is used when available to distinguish compressed corruption from storage failures. No cache claim is released before a successful save.
