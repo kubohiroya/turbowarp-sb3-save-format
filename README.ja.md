@@ -172,3 +172,5 @@ Editor 独自実装の移管元とライセンス確認は [EDITOR-MIGRATION.md]
 公開後は `plan.verify(siteURL, format, {fetch, signal})` で、`remote-cacheable` または `remote-non-cacheable` の各URLと元データの一致を検証します。`verifiedEntries()` は全項目が成功した後だけ利用できます。Nodeでも同じ計画・バイト照合を利用できますが、Nodeからの取得成功はブラウザーのCORS成功を証明しません。Editorでは実ブラウザーの匿名GETで検証します。
 
 VM用ホストは `publication().prepare(ids, signal?)` を提供します。返る計画の `assertCurrent()`・`verify()`・`apply()` は作品切替・編集・取消・ホスト破棄を検査し、明示適用で選択項目だけを変更します。未選択項目の設定とキャッシュは維持し、永続化は通常のSB3保存で行います。公開処理や検証が失敗しても、埋め込みを削除しません。
+
+作品データホストの `cacheEmbedding().apply()` は、任意の `diagnostics` として `sha256`、`reason`（`missing`・`corrupt`・`unavailable`）、代替元 `source`（`project`・`none`）を返します。作品内コピーはSHA-256を照合した場合だけ利用し、ストレージの生エラーは表示情報へ含めません。利用可能な場合はLoaderの `readWithStatus` で圧縮データの破損とストレージ障害を区別します。保存成功前にはclaimを解放しません。

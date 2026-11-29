@@ -10,6 +10,12 @@ const SHARED_BUCKET = 'shared';
 
 /** Why a selected cache entry was not embedded. */
 export type CacheEmbeddingSkip = 'not-in-project' | 'changed' | 'unsupported';
+/** Cache problems are reported separately from the verified project copy used as a fallback. */
+export interface CacheEmbeddingDiagnostic {
+    readonly sha256: string;
+    readonly reason: 'missing' | 'corrupt' | 'unavailable';
+    readonly source: 'project' | 'none';
+}
 export interface CacheEmbeddingItem {
     /** The payload item id in this project. */
     readonly id: string;
@@ -25,6 +31,7 @@ export interface CacheEmbeddingResult {
     readonly skipped: readonly {sha256: string; reason: CacheEmbeddingSkip}[];
     /** Digests no remote reference of this project still uses: what a save lets this project release. */
     readonly releasable: readonly string[];
+    readonly diagnostics?: readonly CacheEmbeddingDiagnostic[];
 }
 export interface CacheEmbedding {
     readonly items: readonly CacheEmbeddingItem[];
@@ -232,17 +239,31 @@ export function createProjectPayloadService(codec: ReturnType<typeof createProje
                         if (format !== 'embedded-data' && format !== 'embedded-file') throw new TypeError('Choose an embedded format.');
                         const skipped: {sha256: string; reason: CacheEmbeddingSkip}[] = [];
                         const embedded: {id: string; sha256: string; source: 'cache' | 'project'}[] = [];
+                        const diagnostics: CacheEmbeddingDiagnostic[] = [];
                         const live = currentItems();
                         const verified = new Map<string, Uint8Array>();
                         for (const sha256 of new Set(digests)) {
                             const matches = candidates.filter(item => item.sha256 === sha256);
                             if (!matches.length) { skipped.push({sha256, reason: 'not-in-project'}); continue; }
                             let cached: Uint8Array | undefined;
+                            let problem: CacheEmbeddingDiagnostic['reason'] | undefined;
                             try {
-                                const read = await cache?.get(sha256, {signal: signal ?? new AbortController().signal});
-                                if (read instanceof Uint8Array && await digest(read) === sha256) cached = read;
-                            } catch {}
+                                const options = {signal: signal ?? new AbortController().signal};
+                                let read: unknown;
+                                if (typeof cache?.readWithStatus === 'function') {
+                                    const result = await cache.readWithStatus(sha256, options);
+                                    if (result.status === 'hit') read = result.bytes;
+                                    else if (result.status === 'missing' || result.status === 'corrupt') problem = result.status;
+                                    else throw new TypeError('Invalid cache read status');
+                                } else if (typeof cache?.get === 'function') read = await cache.get(sha256, options);
+                                else problem = 'unavailable';
+                                if (read instanceof Uint8Array) {
+                                    if (await digest(read) === sha256) cached = read;
+                                    else problem = 'corrupt';
+                                } else if (!problem) problem = read === undefined ? 'missing' : 'corrupt';
+                            } catch { problem = 'unavailable'; }
                             signal?.throwIfAborted();
+                            const before = embedded.length;
                             for (const item of matches) {
                                 const bytes = live.get(item.id)?.bytes.slice();
                                 if (!bytes || await digest(bytes) !== sha256 || (cached && !sameBytes(cached, bytes))) {
@@ -252,6 +273,7 @@ export function createProjectPayloadService(codec: ReturnType<typeof createProje
                                 verified.set(item.id, bytes);
                                 embedded.push({id: item.id, sha256, source: cached ? 'cache' : 'project'});
                             }
+                            if (problem) diagnostics.push({sha256, reason: problem, source: embedded.length > before ? 'project' : 'none'});
                         }
                         signal?.throwIfAborted();
                         ensureCurrent(expected);
@@ -278,7 +300,8 @@ export function createProjectPayloadService(codec: ReturnType<typeof createProje
                             vm.runtime.emitProjectChanged();
                         }
                         const now = embeddedDigests();
-                        return {embedded, skipped, releasable: [...new Set(embedded.map(item => item.sha256))].filter(key => now.has(key))};
+                        return {embedded, skipped, releasable: [...new Set(embedded.map(item => item.sha256))].filter(key => now.has(key)),
+                            ...(diagnostics.length ? {diagnostics} : {})};
                     }
                 };
             },
