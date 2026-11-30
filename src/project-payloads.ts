@@ -291,7 +291,7 @@ export function createProjectPayloadCodec(extensionProjectArchiveOptions: Payloa
 
     /** Repack an already verified, expanded project for a single HTML output. */
     async function embedPackagedProjectData(bytes: Uint8Array, project: Record<string, unknown>) {
-        assert(!own(project, payloadKey), 'Open this project in the Editor before changing its export storage.');
+        assert(!own(project, payloadKey), 'Open this project in Plus Editor before changing its export storage.');
         const zip = await JSZip.loadAsync(bytes);
         const assets: Record<string, Uint8Array> = {};
         let total = 0;
