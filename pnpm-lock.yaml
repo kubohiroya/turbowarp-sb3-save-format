@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@kubohiroya/turbowarp-extension-loader':
-        specifier: ^0.18.1
-        version: 0.18.1
+        specifier: ^0.19.0
+        version: 0.19.0
       '@turbowarp/jszip':
         specifier: 3.12.0
         version: 3.12.0
@@ -36,8 +36,8 @@ packages:
   '@jridgewell/sourcemap-codec@1.6.0':
     resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
 
-  '@kubohiroya/turbowarp-extension-loader@0.18.1':
-    resolution: {integrity: sha512-xi6ijdZ3wwMoVVQ5MmanYTkt5Aenumm/uz1FXP/uzClvT/4FpDA4ATfmjvpebj3E39gXyuoqw77AV2xa8mo/RQ==}
+  '@kubohiroya/turbowarp-extension-loader@0.19.0':
+    resolution: {integrity: sha512-pmbj47k920GXdY1HJ+Flyl86IrS1x0Qo5lg0A/h98pAI+asVBpQlC2KuoSm5mM0sc/vqpoB0U2vnzDivxCmUeQ==}
     engines: {node: '>=26'}
 
   '@oxc-project/types@0.156.0':
@@ -518,7 +518,7 @@ snapshots:
 
   '@jridgewell/sourcemap-codec@1.6.0': {}
 
-  '@kubohiroya/turbowarp-extension-loader@0.18.1': {}
+  '@kubohiroya/turbowarp-extension-loader@0.19.0': {}
 
   '@oxc-project/types@0.156.0': {}
 
