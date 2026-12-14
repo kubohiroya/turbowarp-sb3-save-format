@@ -214,6 +214,11 @@ The VM host provides `publication().prepare(ids, signal?)`. `assertCurrent()`, `
 
 `cacheEmbedding().apply()` of the payload host returns optional `diagnostics` with `sha256`, `reason` (`missing`, `corrupt`, `unavailable`) and the fallback `source` (`project`, `none`). A copy inside the project is used only after its SHA-256 matches, and raw storage errors are not exposed. `readWithStatus` of the Loader is used when available to tell compressed-data corruption from storage failure. No cache claim is released before a successful save.
 
+## Division of responsibility with the Editor's implementation
+
+Where the Editor's own implementation was migrated from, and the license check, are recorded in [EDITOR-MIGRATION.md](EDITOR-MIGRATION.md).
+The public APIs added here do not import a GUI module; they receive the values, data and callbacks they need from the host.
+
 ## Development
 
 ```bash
