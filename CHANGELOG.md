@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.5
+
+- Node.js 22.18.0 以降で使えるようにした（`engines.node` を `^22.18.0 || >=24` に広げ、CI に Node.js 22.18.0 のジョブを追加）。API と実行時の動作は変わらない。切り戻しは `@kubohiroya/turbowarp-sb3-save-format@0.8.4` に固定。
+
 ## 0.8.3
 
 - 書き出し形式を変える前に作品を開くよう求めるエラーで、エディターを Plus Editor と表記する。
