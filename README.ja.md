@@ -139,6 +139,18 @@ await writeSb3ExtensionFormat(archive, project, 'embedded-file', {
 
 ブラウザーは `./extension-format` を使います。控えがバイト列の出所になり得る変換はローダーの `prepareExtensionAddition` の担当で、あちらは cache port を持ちます。この writer は持たないので出所はネットワークだけです。つまり**作品がどの形式を記録するか**は書けますが、見る人のブラウザにある控えには関与できません。
 
+そのほかの writer オプション:
+
+- `version` は Manifest に由来情報としてだけ記録します。実行許可にはなりません。
+- `keepEmbeddedData: true` は、`embedded-data` でない形式の隣にも `data:` のキャリアを残します。1つの SB3 が標準 TurboWarp ホストでも Plus ホストでも読み込め、Plus ホストは Manifest 自身の控えを優先します。
+- `supportsRemoteCompatibilityCarriers`（常に `true`）で、writer が `remoteCompatibilityCarriers` を知っているかを呼び出し側が検出できます。`convertSb3ExtensionFormats` では変更エントリの `remoteCompatibilityCarrier: true` が同じ指定です。
+- `fetch` と `timeoutMs` は、グローバルの `fetch` と取得のタイムアウトを差し替えます。
+
+`./writer` はさらに次を export します。
+
+- `readSb3ExtensionPayloads(archive, project)` は、作品が持つすべての拡張を形式を問わず一覧します（`readSb3Extensions` の Node 版）。同じ ID では Plus Manifest が `data:` キャリアより優先され、`data:` URL は ID が `extensions` に宣言されている場合だけ数えます。
+- `verifySb3ExtensionUrls(project, {fetch, timeoutMs})` は Manifest が挙げるすべての URL を取得し（リダイレクトは拒否）、各 URL が SHA-256 で固定したバイト列そのものを返さなければ投げます。そうでない SB3 は Plus ホストが `DIGEST_MISMATCH` で拒否するためです。検証した拡張 ID を返します。
+
 ## API
 
 - `Sb3SavePayload`、`Sb3SaveFormat`、`sb3SavePayloads`、`sb3SaveFormats`、`sb3SaveFormatKey`
@@ -158,6 +170,15 @@ pnpm run check   # typecheck、テスト、ビルド、pack --dry-run
 ## ライセンス
 
 [MPL-2.0](LICENSE)。語彙は [turbowarp-kamishibai-app](https://github.com/kubohiroya/turbowarp-kamishibai-app) の `src/builder/sb3-save-format.ts` から切り出しました。同じライセンス・同じ著者です。
+
+## ホスト向けのそのほかの入口
+
+エディターなどのホストが使う入口です。GUI のモジュールは import せず、必要な値・データ・コールバックはホストが渡します。
+
+- `./project-payloads` — `createProjectPayloadCodec(archiveOptions)` は、作品の台本文書とアセットの置き場所を読み書きする codec（`inventory`、`configurePayloads`、`decodePayloads`、`encodePayloads`、`digest`、`bundleMaterials`）を返します。
+- `./project-payload-host` — `createProjectPayloadService(codec)` は `createProjectPayloadHost(vm, options)` と `saveProjectForPackager(vm)` を返します。VM ごとに作るホストは `read`、`loaded`、`publication()`、`cacheEmbedding()`、`releaseAfterSave()`、`convert()` を持ちます。
+- `./native-assets` — `createNativeAssetConversion(codec)` は `nativeAssetConversion(vm, vmModules, guard)` を返し、同梱の画像・音声をスプライトやステージにコスチューム・背景・音として追加します。
+- `./payload-publication` — 下の「アセットの公開計画」を参照。
 
 ## Editor の実装との責務分担
 

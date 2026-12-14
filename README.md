@@ -175,6 +175,18 @@ cached copy is the loader's `prepareExtensionAddition`, which has a cache port. 
 source is the network: it can write **which form a work records**, never the copy a viewer's
 browser holds.
 
+More writer options:
+
+- `version` is recorded in the Manifest for provenance only; it never grants execution permission.
+- `keepEmbeddedData: true` also keeps the `data:` carrier beside a form that is not already `embedded-data`, so one SB3 loads in both a standard TurboWarp host and a Plus host (a Plus host prefers the Manifest's own copy).
+- `remoteCompatibilityCarriers: ['extension.id']` stores, besides the remote Plus Manifest entry, a small `data:` script for a standard TurboWarp host. It targets unsandboxed extensions that register synchronously at evaluation time. When a viewer lets a standard host run the extension and fetch from the network, the carrier fetches the body from the pinned HTTPS URL, checks its SHA-256 and registers it; if fetching or checking fails, the project stops and the stage shows the extension ID, the version (if recorded), the URL and the reason. It needs a remote format and cannot be combined with `keepEmbeddedData`. `supportsRemoteCompatibilityCarriers` (always `true`) lets a caller detect that the writer knows this option. In `convertSb3ExtensionFormats` the same switch is `remoteCompatibilityCarrier: true` on a change entry.
+- `fetch` and `timeoutMs` replace the global `fetch` and the fetch timeout.
+
+Two more helpers are exported from `./writer`:
+
+- `readSb3ExtensionPayloads(archive, project)` lists every extension the project carries, whichever form holds it (the Node counterpart of `readSb3Extensions`). A Plus Manifest wins over a `data:` carrier for the same ID, and a `data:` URL counts only when its ID is declared in `extensions`.
+- `verifySb3ExtensionUrls(project, {fetch, timeoutMs})` fetches every URL the Manifest names (redirects are refused) and throws unless each one serves exactly the bytes its SHA-256 pins, because such an SB3 would be rejected by a Plus host with `DIGEST_MISMATCH`. It returns the verified extension IDs.
+
 ## API
 
 - `Sb3SavePayload`, `Sb3SaveFormat`, `sb3SavePayloads`, `sb3SaveFormats`, `sb3SaveFormatKey`
@@ -184,6 +196,23 @@ browser holds.
   `describeSb3SaveFormats`
 
 No dependencies and no runtime of its own.
+
+## Publishing assets and the VM host
+
+The following entry points serve a host such as an editor. They do not import a GUI module; the host passes in the values, data and callbacks they need.
+
+- `./project-payloads` — `createProjectPayloadCodec(archiveOptions)` returns the codec (`inventory`, `configurePayloads`, `decodePayloads`, `encodePayloads`, `digest`, `bundleMaterials`) that reads and writes where a project's source documents and assets are stored.
+- `./project-payload-host` — `createProjectPayloadService(codec)` returns `createProjectPayloadHost(vm, options)` and `saveProjectForPackager(vm)`. The host created for a VM offers `read`, `loaded`, `publication()`, `cacheEmbedding()`, `releaseAfterSave()` and `convert()`.
+- `./native-assets` — `createNativeAssetConversion(codec)` returns `nativeAssetConversion(vm, vmModules, guard)`, which adds a bundled image or sound to a sprite or the stage as a costume, backdrop or sound.
+- `./payload-publication` — described next.
+
+`preparePayloadPublication(codec, inventory, ids, signal?)` in `./payload-publication` copies the bytes of the selected images, sounds and supported documents and returns publishing files named by SHA-256. Each read of `files` returns a fresh copy, so a publishing adapter cannot change the verification source. It does not depend on GitHub or on authentication.
+
+After publishing, `plan.verify(siteURL, format, {fetch, signal})` checks that each `remote-cacheable` or `remote-non-cacheable` URL matches the original data. `verifiedEntries()` is available only after every item has passed. The same plan and byte check work in Node, but a successful fetch from Node does not prove that the browser's CORS succeeds; an editor verifies with an anonymous GET from a real browser.
+
+The VM host provides `publication().prepare(ids, signal?)`. `assertCurrent()`, `verify()` and `apply()` of the returned plan check for project switches, edits, cancellation and host disposal, and an explicit apply changes only the selected items. Settings and caches of unselected items are kept, and persistence happens through the normal SB3 save. A failed publication or verification never removes an embedded copy.
+
+`cacheEmbedding().apply()` of the payload host returns optional `diagnostics` with `sha256`, `reason` (`missing`, `corrupt`, `unavailable`) and the fallback `source` (`project`, `none`). A copy inside the project is used only after its SHA-256 matches, and raw storage errors are not exposed. `readWithStatus` of the Loader is used when available to tell compressed-data corruption from storage failure. No cache claim is released before a successful save.
 
 ## Development
 
